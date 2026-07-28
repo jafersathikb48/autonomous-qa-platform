@@ -1,0 +1,6 @@
+{"openapi": "3.0.3", "info": {"title": "Posts", "version": "1.0"},
+ "paths": {
+  "/posts": {"get": {"responses": {"200": {"description": "ok", "content": {"application/json": {"schema": {"type": "array", "items": {"$ref": "#/components/schemas/Post"}}}}}}}},
+  "/posts/{id}": {"get": {"parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "integer", "minimum": 1, "maximum": 100}}],
+    "responses": {"200": {"description": "ok", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Post"}}}}, "404": {"description": "missing"}}}}},
+ "components": {"schemas": {"Post": {"type": "object", "required": ["id", "title"], "properties": {"id": {"type": "integer"}, "userId": {"type": "integer"}, "title": {"type": "string"}, "body": {"type": "string"}}}}}}
