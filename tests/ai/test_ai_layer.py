@@ -7,6 +7,7 @@ from ai.providers import MockProvider
 from intelligence.classifier import FailureClassifier
 from intelligence.store import flaky_tests, record
 from intelligence.triage import summarize_failures
+from mcp_server import tools
 
 pytestmark = pytest.mark.unit
 
@@ -35,3 +36,7 @@ def test_classifier_explains() -> None:
     verdict = FailureClassifier().classify("ConnectionError: connection refused")
     assert verdict["cause"] == "environment"
     assert verdict["because"]
+
+
+def test_mcp_rejects_unknown_suite() -> None:
+    assert "error" in tools.run_suite("rm -rf")
