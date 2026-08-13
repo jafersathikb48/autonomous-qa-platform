@@ -1,0 +1,6 @@
+{
+  "name": "qa-platform",
+  "image": "mcr.microsoft.com/devcontainers/python:3.12",
+  "features": {"ghcr.io/devcontainers/features/docker-in-docker:2": {}},
+  "postCreateCommand": "pip install -r requirements.txt && python -m playwright install --with-deps chromium firefox"
+}
