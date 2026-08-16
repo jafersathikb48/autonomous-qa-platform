@@ -1,6 +1,9 @@
+import warnings
 from pathlib import Path
 
 import pytest
+
+from framework.utils import slugify
 
 
 @pytest.fixture
@@ -8,12 +11,18 @@ def driver(request: pytest.FixtureRequest):
     from framework.driver import create_driver
 
     drv = create_driver()
-    yield drv
-    report = getattr(request.node, "rep_call", None)
-    if report is not None and report.failed:
-        Path("reports/screenshots").mkdir(parents=True, exist_ok=True)
-        drv.save_screenshot(f"reports/screenshots/{request.node.name}.png")
-    drv.quit()
+    try:
+        yield drv
+    finally:
+        try:
+            report = getattr(request.node, "rep_call", None)
+            if report is not None and report.failed:
+                Path("reports/screenshots").mkdir(parents=True, exist_ok=True)
+                drv.save_screenshot(f"reports/screenshots/{slugify(request.node.name)}.png")
+        except Exception as err:  # a failed screenshot must never hide the real test failure
+            warnings.warn(f"could not save failure screenshot: {err}")
+        finally:
+            drv.quit()
 
 
 @pytest.hookimpl(hookwrapper=True)
