@@ -5,10 +5,14 @@ from selenium.webdriver.remote.webdriver import WebDriver
 from framework.config import settings
 
 
-def create_driver(browser: str = settings.browser) -> WebDriver:
+def create_driver(browser: str | None = None) -> WebDriver:
+    browser = (browser or settings.browser).lower()
     if browser == "chrome":
         options = webdriver.ChromeOptions()
-        for arg in ("--no-sandbox", "--disable-dev-shm-usage", "--window-size=1366,900"):
+        arguments = ["--disable-dev-shm-usage", "--window-size=1366,900"]
+        if settings.no_sandbox:
+            arguments.append("--no-sandbox")
+        for arg in arguments:
             options.add_argument(arg)
         options.add_experimental_option("prefs", {
             "credentials_enable_service": False,
