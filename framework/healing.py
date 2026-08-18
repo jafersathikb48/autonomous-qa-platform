@@ -32,11 +32,29 @@ def score(fingerprint: dict[str, Any], candidate: dict[str, Any]) -> float:
             + 0.10 * (fingerprint.get("parent") == candidate["parent"]))
 
 
+def _css_value(value: str) -> str:
+    """Escape a value for use inside a single-quoted CSS attribute selector."""
+    return value.replace("\\", "\\\\").replace("'", "\\'")
+
+
+def _xpath_literal(value: str) -> str:
+    """Quote a string for XPath, using concat() when it holds both quote characters."""
+    if "'" not in value:
+        return f"'{value}'"
+    if '"' not in value:
+        return f'"{value}"'
+    parts = value.split("'")
+    return "concat(" + ", \"'\", ".join(f"'{part}'" for part in parts) + ")"
+
+
 def suggest_locator(candidate: dict[str, Any]) -> tuple[str, str]:
     for name in ("data-test", "id", "name"):
         if candidate["attrs"].get(name):
-            return By.CSS_SELECTOR, f"[{name}='{candidate['attrs'][name]}']"
-    return By.XPATH, f"//{candidate['tag']}[normalize-space()='{candidate['text']}']"
+            return By.CSS_SELECTOR, f"[{name}='{_css_value(candidate['attrs'][name])}']"
+    text = " ".join(candidate["text"].split())
+    if not text:
+        return By.XPATH, f"//{candidate['tag']}"
+    return By.XPATH, f"//{candidate['tag']}[normalize-space()={_xpath_literal(text)}]"
 
 
 class SelfHealingFinder:
@@ -49,13 +67,15 @@ class SelfHealingFinder:
             return self.driver.find_element(*locator)
         except NoSuchElementException:
             candidates = self.driver.execute_script(SNAPSHOT_JS, "input,button,a,select,textarea")
-            ranked = sorted(candidates, key=lambda c: score(fingerprint, c), reverse=True)
-            if not ranked or score(fingerprint, ranked[0]) < self.threshold:
+            scored = [(score(fingerprint, c), c) for c in candidates]
+            if not scored:
                 raise
-            best = ranked[0]
+            best_score, best = max(scored, key=lambda pair: pair[0])
+            if best_score < self.threshold:
+                raise
             self.log.parent.mkdir(parents=True, exist_ok=True)
-            with self.log.open("a") as handle:
-                handle.write(json.dumps({"old": list(locator),
-                                         "proposed": list(suggest_locator(best)),
-                                         "score": round(score(fingerprint, best), 3)}) + "\n")
+            entry = {"old": list(locator), "proposed": list(suggest_locator(best)),
+                     "score": round(best_score, 3)}
+            with self.log.open("a", encoding="utf-8") as handle:
+                handle.write(json.dumps(entry) + "\n")
             return best["element"]
