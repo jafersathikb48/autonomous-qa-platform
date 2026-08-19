@@ -24,7 +24,10 @@ def respond(spec: dict, path: str) -> tuple[int, object]:
             continue
         if not all(w == g or (w.startswith("{") and g == "1") for w, g in zip(want, got)):
             continue
-        content = operations["get"]["responses"]["200"].get("content", {})
+        ok = operations["get"].get("responses", {}).get("200")
+        if ok is None:
+            continue
+        content = ok.get("content", {})
         schema = content.get("application/json", {}).get("schema", {"type": "object"})
         return 200, example(schema, spec)
     return 404, {}
@@ -35,10 +38,12 @@ def serve(spec: dict) -> Iterator[str]:
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self) -> None:
             status, body = respond(spec, self.path.split("?")[0])
+            payload = json.dumps(body).encode()
             self.send_response(status)
             self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
             self.end_headers()
-            self.wfile.write(json.dumps(body).encode())
+            self.wfile.write(payload)
 
         def log_message(self, *args) -> None:
             pass
