@@ -1,7 +1,10 @@
 """LLM providers. The mock is deterministic and offline."""
+import json
 import os
 import re
 from typing import Protocol
+
+DEFAULT_MODEL = "claude-sonnet-5-5"
 
 
 class Provider(Protocol):
@@ -32,9 +35,9 @@ class AnthropicProvider:
 
         prompt = ("Write pytest API tests using only os, requests and pytest. Read the base URL "
                   "from os.environ['API_BASE_URL']. Return Python code only.\n"
-                  f"Requirement: {requirement}\nOpenAPI: {spec}")
+                  f"Requirement: {requirement}\nOpenAPI: {json.dumps(spec)}")
         reply = anthropic.Anthropic().messages.create(
-            model=os.getenv("ANTHROPIC_MODEL", "claude-sonnet-5-5"), max_tokens=4000,
+            model=os.getenv("ANTHROPIC_MODEL", DEFAULT_MODEL), max_tokens=4000,
             messages=[{"role": "user", "content": prompt}])
         text = "".join(b.text for b in reply.content if b.type == "text")
         return re.sub(r"^```(?:python)?\s*|\s*```$", "", text.strip())
