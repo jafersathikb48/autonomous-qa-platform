@@ -13,6 +13,7 @@ def connect(db: str = DEFAULT_DB) -> sqlite3.Connection:
     conn = sqlite3.connect(db, timeout=30)
     conn.execute("CREATE TABLE IF NOT EXISTS runs (test TEXT, outcome TEXT, duration REAL, "
                  "error TEXT, revision TEXT, ts TEXT DEFAULT CURRENT_TIMESTAMP)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_runs_test ON runs (test)")
     return conn
 
 
@@ -33,9 +34,13 @@ def wilson_lower(successes: int, n: int, z: float = 1.96) -> float:
 
 
 def flaky_tests(db: str = DEFAULT_DB, min_runs: int = 5, threshold: float = 0.1) -> list[dict]:
-    """Flaky = outcome flips between runs of the SAME revision, so code changes don't count."""
+    """Flaky = outcome flips between runs of the SAME revision, so code changes don't count.
+
+    Only passed and failed runs are compared; skipped runs say nothing about stability.
+    """
     with closing(connect(db)) as conn:
-        rows = conn.execute("SELECT test, revision, outcome FROM runs ORDER BY rowid").fetchall()
+        rows = conn.execute("SELECT test, revision, outcome FROM runs "
+                            "WHERE outcome IN ('passed', 'failed') ORDER BY rowid").fetchall()
     series: dict[tuple[str, str], list[str]] = {}
     for test, revision, outcome in rows:
         series.setdefault((test, revision), []).append(outcome)
