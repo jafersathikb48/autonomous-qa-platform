@@ -1,7 +1,49 @@
 # Autonomous QA Platform
 
-Classical test automation plus an AI layer: test generation, self-healing locators, flaky-test
-detection, failure triage and an MCP server.
+A Python test-automation project that combines classical UI, API and non-functional test suites
+with an AI-assisted layer: test generation, self-healing locators, flaky-test detection, failure
+triage and an MCP server that exposes these capabilities as tools.
+
+The suites run against two public demo targets: [SauceDemo](https://www.saucedemo.com) (web
+shop UI) and [JSONPlaceholder](https://jsonplaceholder.typicode.com) (fake REST API).
+
+## Features
+
+- **UI tests** with Selenium (page-object model) and Playwright, covering login and checkout.
+- **API and contract tests**: hand-written JSON-schema checks plus Schemathesis tests generated
+  from the OpenAPI spec in `specs/posts.json`.
+- **Self-healing locators**: when a locator fails, candidate elements are scored on attributes,
+  text, tag and parent, and the best match is used and logged to `reports/heals.jsonl`.
+- **Test generation**: produces pytest API tests from an OpenAPI spec, then accepts them only if
+  they parse, pass a static safety check and pass against a local mock server. Uses an offline
+  mock provider by default, or Claude when `ANTHROPIC_API_KEY` is set.
+- **Run history and flaky detection**: every passed or failed test is stored in SQLite; a test is
+  flaky when its outcome flips between runs of the same revision (Wilson lower bound).
+- **Failure triage**: failures are grouped by normalised error signature and labelled
+  (timing, data, environment, real bug) by a small TF-IDF and logistic-regression classifier.
+- **Non-functional checks**: axe-core accessibility scan, screenshot comparison, k6 load script
+  and an OWASP ZAP passive baseline script.
+- **Quality dashboard** (Streamlit) and an **MCP server** (stdio) exposing the AI layer.
+- **Documentation**: test strategy, test plan, test-case workbook, bug reports and a
+  Selenium-versus-Playwright comparison under `docs/`.
+
+## Technology stack
+
+| Area | Tools |
+|---|---|
+| Language | Python (CI uses 3.12) |
+| Test runner | pytest, pytest-xdist, pytest-html, Hypothesis |
+| UI automation | Selenium 4 (Chrome, Firefox, Selenium Grid), Playwright |
+| API testing | requests, jsonschema, Schemathesis |
+| Accessibility and visual | axe-playwright-python, Pillow |
+| Intelligence | SQLite, scikit-learn, Anthropic SDK (optional) |
+| Reporting | Streamlit, pandas |
+| Integration | MCP Python SDK (FastMCP) |
+| Quality of the tests | mutmut (mutation testing of `framework/utils.py`) |
+| Load and security | k6, OWASP ZAP (both via Docker) |
+| Infrastructure | Docker Compose, Dev Container, GitHub Actions |
+
+## Architecture
 
 ```mermaid
 flowchart LR
@@ -16,7 +58,87 @@ flowchart LR
   M --> T
 ```
 
-## Results (GitHub Codespaces)
+| Path | Responsibility |
+|---|---|
+| `framework/` | Settings, driver factory, page objects, self-healing finder, helpers, image diff |
+| `ai/` | Test generator, LLM providers (mock and Anthropic), OpenAPI mock server |
+| `intelligence/` | Run history, flaky detection, failure classifier and triage |
+| `mcp_server/` | MCP tools and stdio server |
+| `dashboard/` | Streamlit dashboard |
+| `tests/` | `unit`, `api`, `ui`, `playwright`, `healing`, `contract`, `a11y`, `visual`, `ai` suites |
+| `scripts/` | Demo-data seeding, timing comparison, mutation report, defect verification |
+| `perf/`, `security/` | k6 load script and ZAP baseline script |
+| `docs/` | Strategy, plan, test cases, bug reports, tool comparison |
+
+`conftest.py` provides the `driver` fixture (screenshot on failure) and records each result in
+the run history.
+
+## Installation
+
+Requirements: Python 3.12 or newer, and Chrome for the Selenium tests. Docker is needed only for
+the Selenium Grid, k6 and ZAP.
+
+```bash
+python -m venv .venv
+# Windows: .venv\Scripts\activate    macOS/Linux: source .venv/bin/activate
+make setup
+```
+
+`make setup` installs `requirements.txt` and the Playwright Chromium browser. Without `make`,
+run the two commands in the `Makefile` directly.
+
+## Configuration
+
+Settings are read from environment variables or a `.env` file. Copy the template and edit it:
+
+```bash
+cp .env.example .env
+```
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `UI_BASE_URL` | `https://www.saucedemo.com` | Web application under test |
+| `API_BASE_URL` | `https://jsonplaceholder.typicode.com` | API under test |
+| `QA_BROWSER` | `chrome` | `chrome` or `firefox` for Selenium tests |
+| `HEADLESS` | `1` | Set to `0` to show the browser |
+| `QA_NO_SANDBOX` | `1` | Adds Chrome's `--no-sandbox`; set to `0` on a normal desktop |
+| `GRID_URL` | empty | Selenium Grid hub URL; empty runs a local browser |
+| `SAUCE_USER`, `SAUCE_PASSWORD` | demo credentials | SauceDemo login |
+| `QA_DB` | `reports/history.db` | SQLite run history |
+| `A11Y_MAX_CRITICAL` | `0` | Allowed critical accessibility violations |
+| `ANTHROPIC_API_KEY` | empty | Enables the real LLM provider for test generation |
+| `ANTHROPIC_MODEL` | `claude-sonnet-5-5` | Model used when the key is set |
+
+Never commit `.env`; it is listed in `.gitignore`.
+
+## Usage
+
+```bash
+make test                   # unit and api suites, then ui, healing and playwright suites
+pytest -m unit              # offline tests only
+pytest -m contract          # Schemathesis tests from specs/posts.json
+pytest -m a11y              # axe accessibility scan, writes reports/a11y.json
+pytest -m visual            # run twice: the first run records the baseline
+make mutation               # mutation testing of framework/utils.py
+make dashboard              # seeds synthetic demo data, then starts Streamlit
+python -m ai.generator specs/posts.json   # generate and validate API tests into generated/
+python -m mcp_server.server               # MCP server over stdio
+docker compose up -d && GRID_URL=http://localhost:4444 pytest -m ui
+make load                   # k6 load test (Docker)
+make security               # ZAP baseline scan (Docker)
+```
+
+Pytest markers: `unit`, `api`, `ui`, `playwright`, `healing`, `contract`, `a11y`, `visual`
+and `smoke`. HTML reports can be produced with `--html=reports/report.html`.
+
+MCP tools: `run_suite`, `get_flaky_tests`, `generate_tests_from_spec` (specs inside `specs/`
+only) and `summarize_failures`.
+
+## Test results recorded by the author
+
+These figures were recorded by the project author in an earlier GitHub Codespaces run. They were
+not re-run when this documentation was last updated.
+
 | Check | Result |
 |---|---|
 | Unit and API tests | 19 passed (10 unit, 9 API) |
@@ -27,38 +149,17 @@ flowchart LR
 | Mutation score (`framework/utils.py` only) | 18 of 23 killed (78.3%) |
 | Login and checkout time, median of 3 | Selenium 4.96 s, Playwright 3.65 s |
 
-Defects and observations: `docs/bug-reports/` (4 reports).
-
-## How to run
-```bash
-make setup
-make test
-pytest -m contract
-pytest -m a11y
-pytest -m visual      # run twice: the first run records the baseline
-make mutation
-make dashboard
-python -m mcp_server.server
-docker compose up -d && GRID_URL=http://localhost:4444 pytest -m ui
-make load
-make security
-```
-Real LLM: copy `.env.example` to `.env` and set `ANTHROPIC_API_KEY`.
-
-## Structure
-`framework/` drivers, pages, healing | `ai/` generator | `intelligence/` history and triage |
-`mcp_server/` | `dashboard/` | `tests/` | `docs/` | `perf/` | `security/`
+Defects and observations: `docs/bug-reports/` (4 reports, all against a public fake API).
 
 ## Limitations
+
 - The failure classifier is trained on a very small mock history; treat labels as hints.
 - Dashboard demo data is synthetic.
-- The generated-code import check is not a security sandbox. Review code from a real LLM.
+- The generated-code check restricts imports, a few built-ins and `os` attributes. It is a guard
+  against mistakes, not a security sandbox; review code produced by a real LLM.
 - The offline generator and mock server cover GET operations only.
 - Petstore is not covered. Reports use pytest-html, not Allure.
-- 4 bug reports, all against a public fake API.
-- Only some dependencies are version-pinned. Local runs used Python 3.14; CI uses 3.12.
+- Only some dependencies are version-pinned. CI uses Python 3.12; the author's local runs used
+  Python 3.14.
 - The visual baseline is not committed; the first run on a new machine records it.
 - Firefox, Selenium Grid, k6, ZAP, the real LLM, the MCP protocol connection and CI are untested.
-
-## Screenshots
-_Add to `docs/screenshots/`: dashboard, pytest HTML report, CI run._
