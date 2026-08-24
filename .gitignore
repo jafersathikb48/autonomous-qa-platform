@@ -1,8 +1,31 @@
+# Python
 __pycache__/
 *.pyc
+*.egg-info/
+.venv/
+venv/
+
+# Secrets and local configuration
 .env
+.env.*
+!.env.example
+
+# Test, tool and run output
 reports/
 .pytest_cache/
 .hypothesis/
+.mutmut-cache
 generated/
 mutants/
+tests/visual/baseline/
+
+# Build and dependency folders
+node_modules/
+dist/
+build/
+
+# Editors and operating system
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
