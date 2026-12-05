@@ -174,7 +174,6 @@ Defects and observations are in `docs/bug-reports/` (4 reports, all against a pu
 - Dashboard demo data is synthetic.
 - The generated-code check restricts imports, a few built-ins and `os` attributes. It is a guard against mistakes, not a security sandbox; review code produced by a real LLM.
 - The offline generator and mock server cover GET operations only.
-- Petstore is not covered. Reports use pytest-html, not Allure.
 - Only some dependencies are version-pinned. CI uses Python 3.12; the author's local runs used Python 3.14.
 - The visual baseline is not committed; the first run on a new machine records it.
 - Firefox, Selenium Grid, k6, ZAP, the real LLM and the MCP protocol connection are untested.
