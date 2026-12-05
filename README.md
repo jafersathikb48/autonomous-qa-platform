@@ -32,16 +32,9 @@ On top of the test suites, an intelligence layer records every run in SQLite, de
 | **Dashboard and MCP** | A Streamlit quality dashboard and an MCP server (stdio) exposing the AI layer. |
 | **Documentation** | Test strategy, test plan, test-case workbook, bug reports and a Selenium-versus-Playwright comparison under `docs/`. |
 
-<!--
-SCREENSHOTS: add your own images to docs/images/, then remove the comment markers
-around this block. Capture the dashboard after `make dashboard` (it seeds demo data).
-
 ## Screenshots
 
-| Quality dashboard | pytest HTML report |
-|---|---|
-| <img src="docs/images/quality-dashboard.png" alt="Streamlit quality dashboard with pass rate, flaky tests and failure clusters"> | <img src="docs/images/pytest-report.png" alt="pytest-html report from a test run"> |
--->
+<img src="docs/images/quality-dashboard.png" alt="Quality dashboard showing pass rate by revision and flaky tests">
 
 ## Tech Stack
 
