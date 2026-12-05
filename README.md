@@ -98,6 +98,8 @@ flowchart LR
 ### Installation
 
 ```bash
+git clone https://github.com/jafersathikb48/autonomous-qa-platform.git
+cd autonomous-qa-platform
 python -m venv .venv
 # Windows: .venv\Scripts\activate    macOS/Linux: source .venv/bin/activate
 make setup
