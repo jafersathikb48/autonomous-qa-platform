@@ -74,6 +74,8 @@ flowchart LR
   M --> T
 ```
 
+### Project Structure
+
 | Path | Responsibility |
 |---|---|
 | `framework/` | Settings, driver factory, page objects, self-healing finder, helpers, image diff |
