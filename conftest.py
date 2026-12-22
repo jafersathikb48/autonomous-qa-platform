@@ -1,6 +1,8 @@
 import os
 import sqlite3
+import subprocess
 import warnings
+from functools import cache
 from pathlib import Path
 
 import pytest
@@ -9,6 +11,19 @@ from framework.utils import slugify
 
 SCREENSHOT_DIR = Path("reports/screenshots")
 RECORDED_OUTCOMES = {"passed", "failed"}
+
+
+@cache
+def current_revision() -> str:
+    """Commit the results belong to: GITHUB_SHA in CI, else the local git HEAD, else 'local'."""
+    if os.getenv("GITHUB_SHA"):
+        return os.environ["GITHUB_SHA"][:7]
+    try:
+        done = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True,
+                              text=True, timeout=10, check=True)
+    except (OSError, subprocess.SubprocessError):
+        return "local"
+    return done.stdout.strip() or "local"
 
 
 def _save_failure_screenshot(drv, request: pytest.FixtureRequest) -> None:
@@ -43,6 +58,18 @@ def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo):
     setattr(item, f"rep_{report.when}", report)
 
 
+def _error_text(report: pytest.TestReport) -> str:
+    """Short error for triage: pytest's crash message, or the first 'E' line when the crash
+    message is only a file location (as for a missing fixture)."""
+    crash = getattr(report.longrepr, "reprcrash", None)
+    message = crash.message.strip() if crash else ""
+    if " " in message:
+        return message
+    details = [line[1:].strip() for line in report.longreprtext.splitlines()
+               if line.startswith("E ")]
+    return details[0] if details else (message or report.longreprtext[-500:])
+
+
 def pytest_runtest_logreport(report: pytest.TestReport) -> None:
     """Store every passed or failed test result for flaky detection and triage."""
     from intelligence.store import record
@@ -52,12 +79,8 @@ def pytest_runtest_logreport(report: pytest.TestReport) -> None:
     if report.when == "call" or (report.when == "setup" and report.failed):
         if report.outcome not in RECORDED_OUTCOMES:
             return
-        error = ""
-        if report.failed:
-            crash = getattr(report.longrepr, "reprcrash", None)
-            error = crash.message if crash else str(report.longrepr)[-500:]
+        error = _error_text(report) if report.failed else ""
         try:
-            record(report.nodeid, report.outcome, report.duration, error,
-                   os.getenv("GITHUB_SHA", "local"))
+            record(report.nodeid, report.outcome, report.duration, error, current_revision())
         except sqlite3.Error as err:
             warnings.warn(f"could not record test history: {err}", stacklevel=2)

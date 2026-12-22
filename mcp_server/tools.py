@@ -34,14 +34,19 @@ def summarize_failures() -> list[dict]:
     return _summarize_failures()
 
 
-def generate_tests_from_spec(spec_path: str, requirement: str = "") -> dict:
-    """Generate tests from an OpenAPI JSON file that lives inside the project's specs/ folder."""
+def generate_tests_from_spec(spec_path: str, requirement: str = "", offline: bool = False) -> dict:
+    """Generate tests from an OpenAPI JSON file inside the project's specs/ folder.
+
+    Candidates are validated against the live API in the spec's servers entry, or against a
+    local stub built from the spec when offline is true.
+    """
     spec = (ROOT / spec_path).resolve()
     if spec.suffix != ".json" or not spec.is_relative_to(SPEC_DIR):
         return {"accepted": False, "reason": "spec_path must be a .json file inside specs/"}
     if not spec.is_file():
         return {"accepted": False, "reason": f"spec not found: {spec_path}"}
-    return generate_tests(str(spec), requirement, out_dir=str(ROOT / "generated"))
+    return generate_tests(str(spec), requirement, out_dir=str(ROOT / "generated"),
+                          offline=offline)
 
 
 __all__ = ["run_suite", "get_flaky_tests", "generate_tests_from_spec", "summarize_failures"]

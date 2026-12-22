@@ -9,7 +9,7 @@ hypothesis==6.170.27
 python-dotenv==1.2.4
 mcp<2
 schemathesis>=4,<5
-scikit-learn
+scikit-learn>=1.10,<2
 anthropic
 mutmut
 streamlit

@@ -33,7 +33,7 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python -m playwright install --with-deps chromium
       - run: pytest -m "${{ matrix.suite }}" -n 2 --html=reports/report.html --self-contained-html
-      - name: Generate tests offline with the mock provider
+      - name: Generate tests with the rule-based provider and validate them against the live API
         if: matrix.suite == 'unit or api or contract'
         run: python -m ai.generator specs/posts.json
       - uses: actions/upload-artifact@v6

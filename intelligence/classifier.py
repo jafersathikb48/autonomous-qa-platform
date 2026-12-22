@@ -1,4 +1,7 @@
-"""Explainable failure classifier: TF-IDF + logistic regression on MOCK labelled history."""
+"""Explainable failure classifier: TF-IDF and logistic regression.
+
+Trained on a small set of hand-written, labelled example error messages (four per cause).
+"""
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 
@@ -22,7 +25,7 @@ class FailureClassifier:
         texts = [t for items in TRAINING.values() for t in items]
         labels = [label for label, items in TRAINING.items() for _ in items]
         self.vectorizer = TfidfVectorizer()
-        self.model = LogisticRegression(C=10, max_iter=1000)
+        self.model = LogisticRegression(alpha=0.1, max_iter=1000)
         self.model.fit(self.vectorizer.fit_transform(texts), labels)
 
     def classify(self, error: str) -> dict:

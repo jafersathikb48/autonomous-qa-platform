@@ -4,8 +4,8 @@ from pathlib import Path
 import pytest
 
 from ai.generator import check_source, generate_tests
-from ai.mock_server import respond
-from ai.providers import MockProvider
+from ai.providers import RuleBasedProvider
+from ai.spec_stub import respond
 from intelligence.classifier import FailureClassifier
 from intelligence.store import flaky_tests, record
 from intelligence.triage import summarize_failures
@@ -14,9 +14,11 @@ from mcp_server import tools
 pytestmark = pytest.mark.unit
 
 
-def test_mock_generator_output_is_accepted(tmp_path: Path) -> None:
-    result = generate_tests("specs/posts.json", out_dir=str(tmp_path), provider=MockProvider())
+def test_rule_based_output_passes_offline_validation(tmp_path: Path) -> None:
+    result = generate_tests("specs/posts.json", out_dir=str(tmp_path),
+                            provider=RuleBasedProvider(), offline=True)
     assert result["accepted"], result
+    assert result["validated_against"] == "local spec stub"
     assert (tmp_path / "test_cases.md").exists()
 
 
@@ -64,14 +66,14 @@ def test_checker_accepts_environment_lookup() -> None:
     assert check_source(code) == []
 
 
-def test_mock_server_answers_from_spec() -> None:
+def test_spec_stub_answers_from_spec() -> None:
     spec = json.loads(Path("specs/posts.json").read_text(encoding="utf-8"))
     status, body = respond(spec, "/posts/1")
     assert status == 200 and body["id"] == 1
     assert respond(spec, "/nope")[0] == 404
 
 
-def test_mock_server_skips_operations_without_200() -> None:
+def test_spec_stub_skips_operations_without_200() -> None:
     spec = {"paths": {"/x": {"get": {"responses": {"404": {"description": "missing"}}}}}}
     assert respond(spec, "/x")[0] == 404
 
@@ -97,7 +99,8 @@ class FailingProvider:
 
 
 def test_provider_failure_is_reported_not_raised(tmp_path: Path) -> None:
-    result = generate_tests("specs/posts.json", out_dir=str(tmp_path), provider=FailingProvider())
+    result = generate_tests("specs/posts.json", out_dir=str(tmp_path), provider=FailingProvider(),
+                            offline=True)
     assert result["accepted"] is False
     assert "provider error: ConnectionError" in result["reason"]
 
@@ -105,10 +108,10 @@ def test_provider_failure_is_reported_not_raised(tmp_path: Path) -> None:
 def test_invalid_spec_is_reported(tmp_path: Path) -> None:
     broken = tmp_path / "broken.json"
     broken.write_text("{not json", encoding="utf-8")
-    assert "cannot read spec" in generate_tests(str(broken), provider=MockProvider())["reason"]
+    assert "cannot read spec" in generate_tests(str(broken), provider=RuleBasedProvider())["reason"]
     no_paths = tmp_path / "no_paths.json"
     no_paths.write_text("{}", encoding="utf-8")
-    assert "paths" in generate_tests(str(no_paths), provider=MockProvider())["reason"]
+    assert "paths" in generate_tests(str(no_paths), provider=RuleBasedProvider())["reason"]
 
 
 def test_min_runs_counts_runs_across_revisions(tmp_path: Path) -> None:
@@ -118,3 +121,23 @@ def test_min_runs_counts_runs_across_revisions(tmp_path: Path) -> None:
             record("flips", outcome, 0.1, revision=revision, db=db)
     assert flaky_tests(db) == []
     assert [r["test"] for r in flaky_tests(db, min_runs=4)] == ["flips"]
+
+
+def test_spec_without_servers_needs_a_target(tmp_path: Path) -> None:
+    spec = json.loads(Path("specs/posts.json").read_text(encoding="utf-8"))
+    del spec["servers"]
+    path = tmp_path / "no_servers.json"
+    path.write_text(json.dumps(spec), encoding="utf-8")
+    result = generate_tests(str(path), out_dir=str(tmp_path), provider=RuleBasedProvider())
+    assert result["accepted"] is False
+    assert "declares no servers" in result["reason"]
+
+
+
+@pytest.mark.parametrize("error", [
+    r"fixture 'x' not found in C:\Users\someone\repo\tests\test_a.py:16",
+    "fixture 'x' not found in /home/runner/work/repo/tests/test_a.py:16",
+])
+def test_signature_drops_file_paths(error: str) -> None:
+    from intelligence.triage import signature
+    assert signature(error) == "fixture <str> not found in <path>:<n>"

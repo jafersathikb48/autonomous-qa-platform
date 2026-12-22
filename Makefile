@@ -8,7 +8,6 @@ test:
 unit:
 	pytest -m unit
 dashboard:
-	python -m scripts.seed_history
 	streamlit run dashboard/app.py
 mutation:
 	mutmut run

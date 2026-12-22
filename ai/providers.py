@@ -1,4 +1,8 @@
-"""LLM providers. The mock is deterministic and offline."""
+"""Test-generation providers.
+
+RuleBasedProvider derives tests from the spec offline and deterministically. AnthropicProvider
+asks Claude and is used whenever ANTHROPIC_API_KEY is set.
+"""
 import json
 import os
 import re
@@ -14,7 +18,9 @@ class Provider(Protocol):
     def generate(self, spec: dict, requirement: str) -> str: ...
 
 
-class MockProvider:
+class RuleBasedProvider:
+    """One status-code test per GET operation in the spec, plus an unknown-path check."""
+
     def generate(self, spec: dict, requirement: str = "") -> str:
         lines = ["import os", "", "import requests", "", 'BASE = os.environ["API_BASE_URL"]', ""]
         wanted = re.findall(r"GET\s+(/[\w/{}-]+)", requirement, re.I)
@@ -47,4 +53,4 @@ class AnthropicProvider:
 
 
 def get_provider() -> Provider:
-    return AnthropicProvider() if os.getenv("ANTHROPIC_API_KEY") else MockProvider()
+    return AnthropicProvider() if os.getenv("ANTHROPIC_API_KEY") else RuleBasedProvider()

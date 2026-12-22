@@ -1,7 +1,8 @@
-"""Generate tests, then accept them only if they parse, pass a safety check and run.
+"""Generate API tests, then accept them only if they parse, pass a safety check and pass.
 
 The import check is a guard against mistakes, NOT a security sandbox.
 """
+import argparse
 import ast
 import json
 import os
@@ -10,8 +11,8 @@ import sys
 import tempfile
 from pathlib import Path
 
-from ai.mock_server import serve
 from ai.providers import Provider, get_provider
+from ai.spec_stub import serve
 
 ALLOWED_IMPORTS = {"os", "re", "pytest", "requests"}
 ALLOWED_OS_ATTRIBUTES = {"environ", "getenv"}
@@ -56,13 +57,26 @@ def check_source(code: str) -> list[str]:
     return problems
 
 
-def run_against_mock(code: str, spec: dict) -> tuple[bool, str]:
-    with tempfile.TemporaryDirectory() as tmp, serve(spec) as url:
+PASSTHROUGH_ENV = ("SYSTEMROOT", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "REQUESTS_CA_BUNDLE",
+                   "SSL_CERT_FILE")  # SYSTEMROOT is required for sockets on Windows
+
+
+def spec_server(spec: dict) -> str | None:
+    """Return the first server URL declared in the spec, without a trailing slash."""
+    servers = spec.get("servers") or []
+    url = servers[0].get("url", "") if servers and isinstance(servers[0], dict) else ""
+    return url.rstrip("/") or None
+
+
+def run_candidate(code: str, base_url: str) -> tuple[bool, str]:
+    """Run candidate tests in a clean subprocess with API_BASE_URL pointing at base_url."""
+    with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "test_candidate.py"
         path.write_text(code, encoding="utf-8")
-        env = {"PATH": os.environ.get("PATH", ""), "API_BASE_URL": url, "NO_PROXY": "127.0.0.1"}
-        if "SYSTEMROOT" in os.environ:  # required for sockets and Python start-up on Windows
-            env["SYSTEMROOT"] = os.environ["SYSTEMROOT"]
+        env = {name: os.environ[name] for name in PASSTHROUGH_ENV if name in os.environ}
+        env.update({"PATH": os.environ.get("PATH", ""), "API_BASE_URL": base_url})
+        if base_url.startswith("http://127.0.0.1"):
+            env["NO_PROXY"] = "127.0.0.1"
         command = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider",
                    str(path), "--rootdir", tmp]
         try:
@@ -74,6 +88,19 @@ def run_against_mock(code: str, spec: dict) -> tuple[bool, str]:
     return done.returncode == 0, done.stdout[-1500:]
 
 
+def validate(code: str, spec: dict, base_url: str | None, offline: bool) -> tuple[bool, str, str]:
+    """Run the candidate against the live API, or against the local spec stub when offline."""
+    if offline:
+        with serve(spec) as url:
+            passed, log = run_candidate(code, url)
+        return passed, log, "local spec stub"
+    target = base_url or spec_server(spec)
+    if not target:
+        return False, "spec declares no servers; pass base_url or use offline mode", ""
+    passed, log = run_candidate(code, target)
+    return passed, log, target
+
+
 def case_document(code: str) -> str:
     names = [n.name for n in ast.parse(code).body
              if isinstance(n, ast.FunctionDef) and n.name.startswith("test_")]
@@ -82,7 +109,13 @@ def case_document(code: str) -> str:
 
 
 def generate_tests(spec_path: str, requirement: str = "", out_dir: str = "generated",
-                   provider: Provider | None = None) -> dict:
+                   provider: Provider | None = None, base_url: str | None = None,
+                   offline: bool = False) -> dict:
+    """Generate tests, check them statically, then run them against the API they describe.
+
+    By default the candidate runs against the live API (base_url, or the spec's first server).
+    offline=True runs it against a local stub built from the spec, for deterministic checks.
+    """
     try:
         spec = json.loads(Path(spec_path).read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as err:
@@ -96,19 +129,25 @@ def generate_tests(spec_path: str, requirement: str = "", out_dir: str = "genera
     problems = check_source(code)
     if problems:
         return {"accepted": False, "reason": "; ".join(problems)}
-    passed, log = run_against_mock(code, spec)
+    passed, log, target = validate(code, spec, base_url, offline)
     if not passed:
-        return {"accepted": False, "reason": log}
+        return {"accepted": False, "reason": log, "validated_against": target}
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     (out / "test_generated.py").write_text(code, encoding="utf-8")
     (out / "test_cases.md").write_text(case_document(code), encoding="utf-8")
-    return {"accepted": True, "file": str(out / "test_generated.py")}
+    return {"accepted": True, "file": str(out / "test_generated.py"), "validated_against": target}
 
 
 def main(argv: list[str]) -> int:
-    result = generate_tests(argv[0] if argv else "specs/posts.json",
-                            argv[1] if len(argv) > 1 else "")
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("spec", nargs="?", default="specs/posts.json")
+    parser.add_argument("requirement", nargs="?", default="",
+                        help='optional focus, for example "GET /posts/{id}"')
+    parser.add_argument("--offline", action="store_true",
+                        help="validate against a local stub built from the spec")
+    args = parser.parse_args(argv)
+    result = generate_tests(args.spec, args.requirement, offline=args.offline)
     print(result)
     return 0 if result["accepted"] else 1
 

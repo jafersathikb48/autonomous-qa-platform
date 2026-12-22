@@ -6,7 +6,7 @@
 
 [![CI](https://img.shields.io/github/actions/workflow/status/jafersathikb48/autonomous-qa-platform/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/jafersathikb48/autonomous-qa-platform/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow?style=flat-square)](LICENSE) ![Python](https://img.shields.io/badge/Python-3.12%2B-3776AB?style=flat-square&logo=python&logoColor=white) ![pytest](https://img.shields.io/badge/pytest-0A9EDC?style=flat-square&logo=pytest&logoColor=white) ![Selenium](https://img.shields.io/badge/Selenium-43B02A?style=flat-square&logo=selenium&logoColor=white) ![Playwright](https://img.shields.io/badge/Playwright-2EAD33?style=flat-square&logo=playwright&logoColor=white)
 
-[Overview](#overview) · [Features](#features) · [Architecture](#architecture) · [Getting Started](#getting-started) · [Usage](#usage) · [Results](#test-results-recorded-by-the-author) · [Limitations](#limitations)
+[Overview](#overview) · [Features](#features) · [Architecture](#architecture) · [Getting Started](#getting-started) · [Usage](#usage) · [Results](#test-results) · [Limitations](#limitations)
 
 </div>
 
@@ -14,7 +14,7 @@
 
 ## Overview
 
-The suites run against two public demo targets: [SauceDemo](https://www.saucedemo.com) (web shop UI) and [JSONPlaceholder](https://jsonplaceholder.typicode.com) (fake REST API).
+All UI, API, self-healing and accessibility suites run against two public sites built for test automation practice: [SauceDemo](https://www.saucedemo.com), a demo web shop from Sauce Labs, and [JSONPlaceholder](https://jsonplaceholder.typicode.com), a public REST API for testing.
 
 On top of the test suites, an intelligence layer records every run in SQLite, detects flaky tests, groups failures into labelled clusters, and exposes these capabilities as tools through an MCP server.
 
@@ -24,9 +24,9 @@ On top of the test suites, an intelligence layer records every run in SQLite, de
 |---|---|
 | **UI tests** | Selenium (page-object model) and Playwright, covering login and checkout. |
 | **API and contract tests** | Hand-written JSON-schema checks plus Schemathesis tests generated from the OpenAPI spec in `specs/posts.json`. |
-| **Self-healing locators** | When a locator fails, candidate elements are scored on attributes, text, tag and parent. The best match is used and logged to `reports/heals.jsonl`. |
-| **Test generation** | Produces pytest API tests from an OpenAPI spec and accepts them only if they parse, pass a static safety check and pass against a local mock server. Uses an offline mock provider by default, or Claude when `ANTHROPIC_API_KEY` is set. |
-| **Run history and flaky detection** | Every passed or failed test is stored in SQLite. A test is flaky when its outcome flips between runs of the same revision (Wilson lower bound). |
+| **Self-healing locators** | When a locator fails, candidate elements are scored on attributes, text, tag and parent. The best match is used and logged to `reports/heals.jsonl`. The tests give a stale login-button locator on the live SauceDemo page and check that the finder recovers the real button and logs in. |
+| **Test generation** | Produces pytest API tests from an OpenAPI spec and accepts them only if they parse, pass a static safety check and pass against the live API in the spec's `servers` entry. Uses Claude when `ANTHROPIC_API_KEY` is set, otherwise an offline rule-based generator that writes one test per GET operation. `--offline` validates against a local stub built from the spec instead of the live API. |
+| **Run history and flaky detection** | Every passed or failed test is stored in SQLite with its git revision. A test is flaky when its outcome flips between runs of the same revision (Wilson lower bound). |
 | **Failure triage** | Failures are grouped by normalised error signature and labelled (timing, data, environment, real bug) by a small TF-IDF and logistic-regression classifier. |
 | **Non-functional checks** | axe-core accessibility scan, screenshot comparison, k6 load script and an OWASP ZAP passive baseline script. |
 | **Dashboard and MCP** | A Streamlit quality dashboard and an MCP server (stdio) exposing the AI layer. |
@@ -34,7 +34,9 @@ On top of the test suites, an intelligence layer records every run in SQLite, de
 
 ## Screenshots
 
-<img src="docs/images/quality-dashboard.png" alt="Quality dashboard showing pass rate by revision and flaky tests">
+<img src="docs/images/quality-dashboard.png" alt="Quality dashboard showing pass rate by revision, flaky tests, slowest tests, failure clusters and mutation score">
+
+The dashboard above shows the real run history from the local runs described under [Test Results](#test-results): every suite run at two commits, including one failure that the second commit fixed.
 
 ## Tech Stack
 
@@ -48,15 +50,15 @@ On top of the test suites, an intelligence layer records every run in SQLite, de
 | Intelligence | SQLite, scikit-learn, Anthropic SDK (optional) |
 | Reporting | Streamlit, pandas |
 | Integration | MCP Python SDK (FastMCP) |
-| Test quality | mutmut (mutation testing of `framework/utils.py`) |
+| Test quality | mutmut (mutation testing of `framework/utils.py`), Ruff (lint) |
 | Load and security | k6, OWASP ZAP (both via Docker) |
-| Infrastructure | Docker Compose, Dev Container, GitHub Actions |
+| Infrastructure | Docker Compose (Grid hub bound to localhost), Dev Container, GitHub Actions |
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  S[OpenAPI spec] --> G[Test generator] --> V[Validate on mock server]
+  S[OpenAPI spec] --> G[Test generator] --> V[Validate against live API]
   V --> P[pytest suites]
   P --> H[(SQLite history)] --> F[Flaky detection] --> D[Dashboard]
   H --> T[Triage and classifier] --> D
@@ -72,12 +74,12 @@ flowchart LR
 | Path | Responsibility |
 |---|---|
 | `framework/` | Settings, driver factory, page objects, self-healing finder, helpers, image diff |
-| `ai/` | Test generator, LLM providers (mock and Anthropic), OpenAPI mock server |
+| `ai/` | Test generator, providers (Claude and offline rule-based), local spec stub for offline validation |
 | `intelligence/` | Run history, flaky detection, failure classifier and triage |
 | `mcp_server/` | MCP tools and stdio server |
 | `dashboard/` | Streamlit dashboard |
 | `tests/` | `unit`, `api`, `ui`, `playwright`, `healing`, `contract`, `a11y`, `visual`, `ai` suites |
-| `scripts/` | Demo-data seeding, timing comparison, mutation report, defect verification |
+| `scripts/` | Timing comparison, mutation report, defect verification |
 | `perf/`, `security/` | k6 load script and ZAP baseline script |
 | `docs/` | Strategy, plan, test cases, bug reports, tool comparison |
 
@@ -135,41 +137,52 @@ pytest -m contract          # Schemathesis tests from specs/posts.json
 pytest -m a11y              # axe accessibility scan, writes reports/a11y.json
 pytest -m visual            # run twice: the first run records the baseline
 make mutation               # mutation testing of framework/utils.py
-make dashboard              # seeds synthetic demo data, then starts Streamlit
-python -m ai.generator specs/posts.json   # generate and validate API tests into generated/
+make dashboard              # Streamlit dashboard over the recorded run history (127.0.0.1:8501)
+python -m ai.generator specs/posts.json   # generate tests into generated/, validated against the live API
+python -m ai.generator specs/posts.json --offline   # validate against a local stub built from the spec
+python -m ai.generator specs/posts.json "GET /posts/{id}"   # optional requirement narrows the paths
 python -m mcp_server.server               # MCP server over stdio
 docker compose up -d && GRID_URL=http://localhost:4444 pytest -m ui
 make load                   # k6 load test (Docker)
 make security               # ZAP baseline scan (Docker)
+ruff check .                # lint, as run in CI
 ```
+
+The generator prints a result such as `{'accepted': True, 'file': 'generated/test_generated.py', 'validated_against': 'https://jsonplaceholder.typicode.com'}` and exits with code 0. When the candidate tests are rejected (unsafe code, failing tests, an unreadable spec or a provider error), it prints the reason and exits with code 1. With `ANTHROPIC_API_KEY` set it asks Claude to write the tests; without it, the rule-based generator writes them offline. Validation needs network access unless `--offline` is given.
 
 Pytest markers: `unit`, `api`, `ui`, `playwright`, `healing`, `contract`, `a11y`, `visual` and `smoke`. HTML reports can be produced with `--html=reports/report.html`.
 
-**MCP tools:** `run_suite`, `get_flaky_tests`, `generate_tests_from_spec` (specs inside `specs/` only) and `summarize_failures`.
+**MCP tools:** `run_suite`, `get_flaky_tests`, `generate_tests_from_spec` (specs inside `specs/` only, optional `offline` flag) and `summarize_failures`.
 
-## Test Results Recorded by the Author
+## Test Results
 
-> These figures were recorded by the project author in an earlier GitHub Codespaces run. They were not re-run when this documentation was last updated.
+> Local runs on 2026-12-22: Windows 11, Python 3.13, Chrome, against the live SauceDemo and JSONPlaceholder sites. Results against live sites can change when those sites change. CI on GitHub runs ruff, then the unit, API, contract, Selenium, self-healing, Playwright and accessibility suites on Ubuntu with Python 3.12.
 
 | Check | Result |
 |---|---|
-| Unit and API tests | 19 passed (10 unit, 9 API) |
-| Selenium UI, self-healing and Playwright | 10 passed |
+| Lint (`ruff check .`) and type check (`mypy`) | No issues |
+| Unit tests (`pytest -m unit`, offline) | 42 passed |
+| API tests (`pytest -m api`), including generated tests validated against the live API | 10 passed |
 | Contract tests (unsupported-method check excluded, see BUG-001) | 2 passed |
-| Accessibility gate (no critical axe violations) | 1 passed |
-| Visual regression (same-day baseline and comparison) | 1 passed |
-| Mutation score (`framework/utils.py` only) | 18 of 23 killed (78.3%) |
-| Login and checkout time, median of 3 | Selenium 4.96 s, Playwright 3.65 s |
+| Selenium UI and self-healing on live SauceDemo (`pytest -m "ui or healing"`) | 8 passed |
+| Playwright (`pytest -m playwright`) | 2 passed |
+| Accessibility gate (no critical axe violations; 2 moderate issues reported) | 1 passed |
+| Visual regression (baseline recorded, then compared) | 1 passed |
+| Mutation score (`make mutation`, `framework/utils.py` only) | 18 of 23 mutants killed (78.3%) |
+| Test generation (`python -m ai.generator specs/posts.json`, rule-based) | Accepted against `https://jsonplaceholder.typicode.com`, 3 test cases |
+| Login and checkout time, median of 3 (`python -m scripts.compare_timings`) | Selenium 17.17 s, Playwright 8.56 s, including pytest start-up |
 
-Defects and observations are in `docs/bug-reports/` (4 reports, all against a public fake API).
+The timings come from one machine, so treat them as indicative only (see `docs/selenium-vs-playwright.md`).
+
+Defects and observations are in `docs/bug-reports/` (4 reports, all against JSONPlaceholder, which does not validate or store writes).
 
 ## Limitations
 
-- The failure classifier is trained on a very small mock history; treat labels as hints.
-- Dashboard demo data is synthetic.
+- The failure classifier is trained on 16 hand-written example error messages (four per cause); treat its labels as hints.
 - The generated-code check restricts imports, a few built-ins and `os` attributes. It is a guard against mistakes, not a security sandbox; review code produced by a real LLM.
-- The offline generator and mock server cover GET operations only.
-- Only some dependencies are version-pinned. CI uses Python 3.12; the author's local runs used Python 3.14.
+- The rule-based generator and the local spec stub cover GET operations only.
+- Generated tests run against the live API during validation. The safety check limits what they can do, but code from a real LLM should still be reviewed.
+- Only some dependencies are version-pinned. CI uses Python 3.12; the latest local run used Python 3.13 on Windows 11.
 - The visual baseline is not committed; the first run on a new machine records it.
 - Firefox, Selenium Grid, k6, ZAP, the real LLM and the MCP protocol connection are untested.
 

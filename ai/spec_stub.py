@@ -1,4 +1,7 @@
-"""Tiny local server that answers according to an OpenAPI spec."""
+"""Local stub server built from an OpenAPI spec: the offline fallback for test validation.
+
+It answers GET operations with example bodies derived from the response schemas.
+"""
 import json
 import threading
 from collections.abc import Iterator

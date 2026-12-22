@@ -5,7 +5,7 @@ from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
 
 
-def test_id(value: str) -> tuple[str, str]:
+def by_test_id(value: str) -> tuple[str, str]:
     return By.CSS_SELECTOR, f"[data-test='{value}']"
 
 

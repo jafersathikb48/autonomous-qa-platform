@@ -10,6 +10,8 @@ def signature(error: str) -> str:
     lines = error.strip().splitlines()
     text = lines[-1] if lines else "unknown"
     text = re.sub(r"https?://\S+", "<url>", text)
+    # File paths differ per machine and checkout; drop them so equal failures cluster together.
+    text = re.sub(r"(?:[A-Za-z]:)?(?:[\\/][^\\/\s:'\"]+)+[\\/]?", "<path>", text)
     text = re.sub(r"'[^']*'|\"[^\"]*\"", "<str>", text)
     return re.sub(r"\d+", "<n>", text)[:200]
 
