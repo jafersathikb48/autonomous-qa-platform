@@ -1,7 +1,11 @@
 # Test strategy
-- **Levels:** unit and property-based, API and contract, UI (Selenium and Playwright), non-functional
-  (accessibility, visual, load, security baseline).
-- **Pyramid:** most logic is tested offline; live UI tests cover critical paths only.
-- **Flakiness:** every run is stored; a test is flaky when outcomes flip on the same revision.
-- **AI output:** generated tests are accepted only after syntax and import checks and a passing run against the live API (or, offline, a local stub built from the spec).
-- **Self-healing:** heals are logged and proposed as patches, never silently committed.
+
+Tests run at four levels: unit and property-based, API and contract, UI (Selenium and Playwright), and non-functional (accessibility, visual, load and a security baseline).
+
+Most logic is tested offline. Live UI tests only cover the critical paths.
+
+Every run is stored, and a test is treated as flaky when its outcome flips on the same revision.
+
+Generated tests are only accepted after syntax and import checks and a passing run against the live API (or, offline, against a local stub built from the spec).
+
+Self-heals are logged and proposed as patches. They are never committed silently.
