@@ -18,7 +18,8 @@ def run_suite(suite: str) -> dict:
         return {"error": f"suite must be one of {SUITES}"}
     try:
         done = subprocess.run([sys.executable, "-m", "pytest", "-m", suite, "-q"], cwd=ROOT,
-                              capture_output=True, text=True, timeout=SUITE_TIMEOUT_SECONDS)
+                              capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", timeout=SUITE_TIMEOUT_SECONDS)
     except subprocess.TimeoutExpired:
         return {"suite": suite, "error": f"timed out after {SUITE_TIMEOUT_SECONDS} seconds"}
     return {"suite": suite, "exit_code": done.returncode, "output": done.stdout[-2000:]}

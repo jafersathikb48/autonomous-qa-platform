@@ -19,7 +19,7 @@ def _save_failure_screenshot(drv, request: pytest.FixtureRequest) -> None:
         SCREENSHOT_DIR.mkdir(parents=True, exist_ok=True)
         drv.save_screenshot(str(SCREENSHOT_DIR / f"{slugify(request.node.name)}.png"))
     except Exception as err:  # a failed screenshot must never hide the real test failure
-        warnings.warn(f"could not save failure screenshot: {err}")
+        warnings.warn(f"could not save failure screenshot: {err}", stacklevel=2)
 
 
 @pytest.fixture
@@ -47,6 +47,8 @@ def pytest_runtest_logreport(report: pytest.TestReport) -> None:
     """Store every passed or failed test result for flaky detection and triage."""
     from intelligence.store import record
 
+    if os.getenv("PYTEST_XDIST_WORKER"):
+        return  # with pytest-xdist the controller receives and records every worker report
     if report.when == "call" or (report.when == "setup" and report.failed):
         if report.outcome not in RECORDED_OUTCOMES:
             return
@@ -58,4 +60,4 @@ def pytest_runtest_logreport(report: pytest.TestReport) -> None:
             record(report.nodeid, report.outcome, report.duration, error,
                    os.getenv("GITHUB_SHA", "local"))
         except sqlite3.Error as err:
-            warnings.warn(f"could not record test history: {err}")
+            warnings.warn(f"could not record test history: {err}", stacklevel=2)

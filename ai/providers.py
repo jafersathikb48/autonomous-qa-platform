@@ -4,6 +4,9 @@ import os
 import re
 from typing import Protocol
 
+from dotenv import load_dotenv
+
+load_dotenv()  # ANTHROPIC_API_KEY and ANTHROPIC_MODEL may come from .env, as documented
 DEFAULT_MODEL = "claude-sonnet-5-5"
 
 

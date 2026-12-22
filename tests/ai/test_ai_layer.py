@@ -81,3 +81,40 @@ def test_skipped_runs_are_not_flips(tmp_path: Path) -> None:
     for i in range(10):
         record("sometimes_skipped", "skipped" if i % 2 else "passed", 0.1, db=db)
     assert flaky_tests(db) == []
+
+
+def test_checker_blocks_os_aliases_and_from_imports() -> None:
+    assert any("os.system" in p for p in check_source(
+        "import os as o\ndef test_x():\n    o.system('echo hi')"))
+    assert any("os.system" in p for p in check_source(
+        "from os import system\ndef test_x():\n    system('echo hi')"))
+    assert check_source("from os import environ\ndef test_x():\n    assert environ") == []
+
+
+class FailingProvider:
+    def generate(self, spec: dict, requirement: str = "") -> str:
+        raise ConnectionError("network down")
+
+
+def test_provider_failure_is_reported_not_raised(tmp_path: Path) -> None:
+    result = generate_tests("specs/posts.json", out_dir=str(tmp_path), provider=FailingProvider())
+    assert result["accepted"] is False
+    assert "provider error: ConnectionError" in result["reason"]
+
+
+def test_invalid_spec_is_reported(tmp_path: Path) -> None:
+    broken = tmp_path / "broken.json"
+    broken.write_text("{not json", encoding="utf-8")
+    assert "cannot read spec" in generate_tests(str(broken), provider=MockProvider())["reason"]
+    no_paths = tmp_path / "no_paths.json"
+    no_paths.write_text("{}", encoding="utf-8")
+    assert "paths" in generate_tests(str(no_paths), provider=MockProvider())["reason"]
+
+
+def test_min_runs_counts_runs_across_revisions(tmp_path: Path) -> None:
+    db = str(tmp_path / "h.db")
+    for revision in ("a", "b"):  # 4 runs in total, below the default minimum of 5
+        for outcome in ("passed", "failed"):
+            record("flips", outcome, 0.1, revision=revision, db=db)
+    assert flaky_tests(db) == []
+    assert [r["test"] for r in flaky_tests(db, min_runs=4)] == ["flips"]

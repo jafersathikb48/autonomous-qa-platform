@@ -14,7 +14,7 @@ def example(schema: dict, spec: dict):
         return {k: example(v, spec) for k, v in schema.get("properties", {}).items()}
     if kind == "array":
         return [example(schema["items"], spec)]
-    return {"integer": 1, "number": 1.0, "boolean": True}.get(kind, "text")
+    return {"integer": 1, "number": 1.0, "boolean": True}.get(str(kind), "text")
 
 
 def respond(spec: dict, path: str) -> tuple[int, object]:
@@ -22,7 +22,8 @@ def respond(spec: dict, path: str) -> tuple[int, object]:
         want, got = template.strip("/").split("/"), path.strip("/").split("/")
         if "get" not in operations or len(want) != len(got):
             continue
-        if not all(w == g or (w.startswith("{") and g == "1") for w, g in zip(want, got)):
+        pairs = zip(want, got, strict=True)
+        if not all(w == g or (w.startswith("{") and g == "1") for w, g in pairs):
             continue
         ok = operations["get"].get("responses", {}).get("200")
         if ok is None:

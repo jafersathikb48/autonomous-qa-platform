@@ -7,10 +7,13 @@ TRAINING = {
                "StaleElementReferenceException element is stale", "ReadTimeout request timed out"],
     "data": ["KeyError missing field in payload", "assert user not found duplicate record",
              "ValueError invalid test data row", "fixture data file empty record missing"],
-    "environment": ["ConnectionError connection refused host", "WebDriverException session not created",
+    "environment": ["ConnectionError connection refused host",
+                    "WebDriverException session not created",
                     "503 service unavailable gateway", "DNS name resolution failed network"],
-    "real_bug": ["AssertionError assert total price wrong", "AssertionError expected 200 got 500",
-                 "assert title mismatch incorrect value shown", "AssertionError discount calculated wrong"],
+    "real_bug": ["AssertionError assert total price wrong",
+                 "AssertionError expected 200 got 500",
+                 "assert title mismatch incorrect value shown",
+                 "AssertionError discount calculated wrong"],
 }
 
 

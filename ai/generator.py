@@ -26,12 +26,21 @@ def check_source(code: str) -> list[str]:
     except SyntaxError as err:
         return [f"syntax error: {err.msg}"]
     problems = []
+    os_names = {"os"}  # names bound to the os module, including aliases such as "import os as o"
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name == "os":
+                    os_names.add(alias.asname or "os")
     for node in ast.walk(tree):
         names = []
         if isinstance(node, ast.Import):
             names = [a.name for a in node.names]
         elif isinstance(node, ast.ImportFrom):
             names = [node.module or ""]
+            if node.module == "os":  # "from os import system" would bypass the attribute check
+                problems += [f"os.{a.name} not allowed" for a in node.names
+                             if a.name not in ALLOWED_OS_ATTRIBUTES]
         problems += [f"import not allowed: {n}" for n in names
                      if n.split(".")[0] not in ALLOWED_IMPORTS]
         if isinstance(node, ast.Name) and node.id in FORBIDDEN_NAMES:
@@ -39,7 +48,7 @@ def check_source(code: str) -> list[str]:
         if isinstance(node, ast.Attribute):
             if node.attr.startswith("__"):
                 problems.append(f"attribute not allowed: {node.attr}")
-            if (isinstance(node.value, ast.Name) and node.value.id == "os"
+            if (isinstance(node.value, ast.Name) and node.value.id in os_names
                     and node.attr not in ALLOWED_OS_ATTRIBUTES):
                 problems.append(f"os.{node.attr} not allowed")
     if not any(isinstance(n, ast.FunctionDef) and n.name.startswith("test_") for n in tree.body):
@@ -74,8 +83,16 @@ def case_document(code: str) -> str:
 
 def generate_tests(spec_path: str, requirement: str = "", out_dir: str = "generated",
                    provider: Provider | None = None) -> dict:
-    spec = json.loads(Path(spec_path).read_text(encoding="utf-8"))
-    code = (provider or get_provider()).generate(spec, requirement)
+    try:
+        spec = json.loads(Path(spec_path).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as err:
+        return {"accepted": False, "reason": f"cannot read spec {spec_path}: {err}"}
+    if not isinstance(spec, dict) or not isinstance(spec.get("paths"), dict):
+        return {"accepted": False, "reason": "spec has no 'paths' object"}
+    try:
+        code = (provider or get_provider()).generate(spec, requirement)
+    except Exception as err:  # a provider or network failure is reported, not raised
+        return {"accepted": False, "reason": f"provider error: {type(err).__name__}: {err}"}
     problems = check_source(code)
     if problems:
         return {"accepted": False, "reason": "; ".join(problems)}
@@ -89,5 +106,12 @@ def generate_tests(spec_path: str, requirement: str = "", out_dir: str = "genera
     return {"accepted": True, "file": str(out / "test_generated.py")}
 
 
+def main(argv: list[str]) -> int:
+    result = generate_tests(argv[0] if argv else "specs/posts.json",
+                            argv[1] if len(argv) > 1 else "")
+    print(result)
+    return 0 if result["accepted"] else 1
+
+
 if __name__ == "__main__":
-    print(generate_tests(sys.argv[1] if len(sys.argv) > 1 else "specs/posts.json"))
+    sys.exit(main(sys.argv[1:]))

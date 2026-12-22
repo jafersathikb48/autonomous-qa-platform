@@ -3,8 +3,12 @@ import math
 import os
 import sqlite3
 from contextlib import closing
+from itertools import pairwise
 from pathlib import Path
 
+from dotenv import load_dotenv
+
+load_dotenv()  # QA_DB may come from .env, as documented
 DEFAULT_DB = os.getenv("QA_DB", "reports/history.db")
 
 
@@ -44,11 +48,14 @@ def flaky_tests(db: str = DEFAULT_DB, min_runs: int = 5, threshold: float = 0.1)
     series: dict[tuple[str, str], list[str]] = {}
     for test, revision, outcome in rows:
         series.setdefault((test, revision), []).append(outcome)
-    totals: dict[str, list[int]] = {}
+    totals: dict[str, list[int]] = {}  # test -> [flips, comparisons, runs]
     for (test, _), outcomes in series.items():
-        entry = totals.setdefault(test, [0, 0])
-        entry[0] += sum(a != b for a, b in zip(outcomes, outcomes[1:]))
+        entry = totals.setdefault(test, [0, 0, 0])
+        entry[0] += sum(a != b for a, b in pairwise(outcomes))
         entry[1] += len(outcomes) - 1
-    found = [{"test": t, "flip_rate": round(f / n, 3), "confidence_floor": round(wilson_lower(f, n), 3)}
-             for t, (f, n) in totals.items() if n + 1 >= min_runs and wilson_lower(f, n) > threshold]
+        entry[2] += len(outcomes)
+    found = [{"test": t, "flip_rate": round(f / n, 3),
+              "confidence_floor": round(wilson_lower(f, n), 3)}
+             for t, (f, n, runs) in totals.items()
+             if runs >= min_runs and n > 0 and wilson_lower(f, n) > threshold]
     return sorted(found, key=lambda r: -r["confidence_floor"])
