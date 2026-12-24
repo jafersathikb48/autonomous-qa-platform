@@ -2,7 +2,7 @@
 
 [![CI](https://img.shields.io/github/actions/workflow/status/jafersathikb48/autonomous-qa-platform/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/jafersathikb48/autonomous-qa-platform/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow?style=flat-square)](LICENSE) ![Python](https://img.shields.io/badge/Python-3.12%2B-3776AB?style=flat-square&logo=python&logoColor=white) ![pytest](https://img.shields.io/badge/pytest-0A9EDC?style=flat-square&logo=pytest&logoColor=white) ![Selenium](https://img.shields.io/badge/Selenium-43B02A?style=flat-square&logo=selenium&logoColor=white) ![Playwright](https://img.shields.io/badge/Playwright-2EAD33?style=flat-square&logo=playwright&logoColor=white)
 
-A Python test-automation project. The bottom half is regular UI, API and non-functional test suites. On top of that there's an AI-assisted layer: test generation from an OpenAPI spec, self-healing locators, flaky-test detection, failure triage, and an MCP server that exposes all of it as tools.
+A Python test-automation project. The bottom half is regular UI, API and non-functional test suites. On top of that there's an automation layer: test generation from an OpenAPI spec, self-healing locators, flaky-test detection, failure triage, and an MCP server that exposes all of it as tools.
 
 The suites run against two public sites made for practising test automation: [SauceDemo](https://www.saucedemo.com), a demo shop from Sauce Labs, and [JSONPlaceholder](https://jsonplaceholder.typicode.com), a fake REST API. Every run is recorded in SQLite, which is what the flaky detection, failure clustering and dashboard work from.
 
