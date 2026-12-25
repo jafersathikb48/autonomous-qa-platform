@@ -10,7 +10,7 @@ The suites run against two public sites made for practising test automation: [Sa
 
 The dashboard above shows real history from my local runs (see [Results](#results)): every suite run at two commits, including one failure that the second commit fixed.
 
-## What's in it
+## What it does
 
 The test suites:
 
@@ -26,6 +26,8 @@ And the layer on top:
 - **Failure triage.** Failures are grouped by a normalised error signature and labelled as timing, data, environment or real bug by a small TF-IDF + logistic regression classifier.
 
 There's also a Streamlit dashboard, an MCP server over stdio, and the usual QA paperwork under `docs/`: test strategy, test plan, test-case workbook, bug reports and a Selenium vs Playwright comparison.
+
+## How it works
 
 ```mermaid
 flowchart LR
